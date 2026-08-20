@@ -1,13 +1,17 @@
 import { getChatGPTUser } from "../../chatgpt-auth";
-import { getBindings, getProfileById } from "../../../db/profiles";
+import { getProfileById } from "../../../db/profiles";
+import { createStaticPixPayload } from "../../../lib/pix";
 
-const DEMO_PAYLOAD = "PIX-DEMONSTRACAO-COGRATS-RS-50-CONFIGURAR-CHAVE";
+const PIX_KEY = "grodriguessegalla@gmail.com";
 
 export async function GET() {
   const user = await getChatGPTUser();
   if (!user) return Response.json({ error: "Faça login para continuar." }, { status: 401 });
   const profile = await getProfileById(user.userId);
   if (!profile || profile.participantMode !== "competitor") return Response.json({ error: "Perfil competidor necessário." }, { status: 403 });
-  const configuredPayload = getBindings().PIX_COPY_PASTE?.trim();
-  return Response.json({ payload: configuredPayload || DEMO_PAYLOAD, configured: Boolean(configuredPayload), amount: 50 });
+  return Response.json({
+    payload: createStaticPixPayload({ key: PIX_KEY, amount: 50, merchantName: "COGRATS", merchantCity: "SAO PAULO" }),
+    configured: true,
+    amount: 50,
+  });
 }

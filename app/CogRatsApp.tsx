@@ -108,9 +108,9 @@ function Avatar({ initials, color, size = "md", photoUrl }: { initials: string; 
   return <span className={`avatar avatar-${size}`} style={{ "--avatar": color } as React.CSSProperties}>{photoUrl ? <img src={photoUrl} alt="" /> : initials}</span>;
 }
 
-function Logo() {
+function Logo({ onClick }: { onClick?: () => void }) {
   return (
-    <button className="brand" aria-label="Ir para o início">
+    <button className="brand" aria-label="Ir para o início" onClick={onClick}>
       <span className="brand-mark"><img src="/cograts-logo-v2.png" alt="" /></span>
       <span className="brand-name">Cog<span>Rats</span></span>
     </button>
@@ -221,7 +221,7 @@ export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor"
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
-        <div onClick={() => navigate("inicio")}><Logo /></div>
+        <Logo onClick={() => navigate("inicio")} />
         <button className="sidebar-close" onClick={() => setMobileMenu(false)} aria-label="Fechar menu"><X /></button>
         <nav className="side-nav" aria-label="Navegação principal">
           <span className="nav-caption">COMPETIÇÃO</span>
@@ -249,7 +249,7 @@ export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor"
       <main className="main-area">
         <header className="topbar">
           <button className="mobile-menu-button" onClick={() => setMobileMenu(true)} aria-label="Abrir menu"><Menu /></button>
-          <div className="mobile-logo"><Logo /></div>
+          <div className="mobile-logo"><Logo onClick={() => navigate("inicio")} /></div>
           <button className={`member-pill ${mode}`} onClick={() => setEntryOpen(true)}>
             {mode === "competidor" ? <BadgeCheck size={16} /> : <Eye size={16} />}
             <span>{mode === "competidor" ? "Competidor" : "Curioso"}</span><ChevronDown size={14} />
@@ -487,15 +487,23 @@ function PaymentApprovalQueue() {
   const [error, setError] = useState("");
   const [reviewing, setReviewing] = useState("");
 
-  const load = async () => {
-    const response = await fetch("/api/admin/payments");
-    const data = await response.json() as { payments?: PendingPayment[]; error?: string };
-    setLoading(false);
-    if (!response.ok) return setError(data.error ?? "Não foi possível carregar os pagamentos.");
-    setPayments(data.payments ?? []);
-  };
-
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/admin/payments")
+      .then(async (response) => ({ response, data: await response.json() as { payments?: PendingPayment[]; error?: string } }))
+      .then(({ response, data }) => {
+        if (!active) return;
+        setLoading(false);
+        if (!response.ok) return setError(data.error ?? "Não foi possível carregar os pagamentos.");
+        setPayments(data.payments ?? []);
+      })
+      .catch(() => {
+        if (!active) return;
+        setLoading(false);
+        setError("Não foi possível carregar os pagamentos.");
+      });
+    return () => { active = false; };
+  }, []);
 
   const decide = async (userId: string, decision: "approved" | "rejected") => {
     setReviewing(userId);

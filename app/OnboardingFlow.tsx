@@ -1,7 +1,7 @@
 "use client";
 
 import { QRCodeSVG } from "qrcode.react";
-import { Camera, Check, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, Copy, Eye, LoaderCircle, LockKeyhole, ShieldCheck, Sparkles, Trophy, Upload, UserRound, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Camera, Check, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, Copy, Dumbbell, Eye, Footprints, LoaderCircle, LockKeyhole, Medal, ShieldCheck, Sparkles, Trophy, Upload, UserRound, UsersRound, X } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import type { UserProfile } from "./profile-types";
 import { CogRatsApp } from "./CogRatsApp";
@@ -12,8 +12,9 @@ type PixData = { payload: string; configured: boolean; amount: number };
 export function OnboardingFlow({ user, initialProfile }: { user: AuthUser | null; initialProfile: UserProfile | null }) {
   const [profile, setProfile] = useState(initialProfile);
   const [adminOverride, setAdminOverride] = useState(false);
+  const [publicStage, setPublicStage] = useState<"landing" | "login">("landing");
 
-  if (!user) return <LoginScreen />;
+  if (!user) return publicStage === "landing" ? <LandingPage onStart={() => setPublicStage("login")} /> : <LoginScreen onBack={() => setPublicStage("landing")} />;
   if (!profile) return <RegistrationScreen user={user} onRegistered={setProfile} />;
   if (!profile.participantMode) return <ModeScreen profile={profile} onSelected={setProfile} />;
   if (profile.participantMode === "competitor" && profile.paymentStatus !== "approved" && !adminOverride) {
@@ -42,7 +43,68 @@ function BrandLockup() {
   return <div className="onboarding-brand"><span><img src="/cograts-logo-v2.png" alt="" /></span><strong>Cog<i>Rats</i></strong></div>;
 }
 
-function LoginScreen() {
+function LandingPage({ onStart }: { onStart: () => void }) {
+  const scoring = [
+    ["0–29 min", "0 ponto"],
+    ["30–59 min", "1 ponto"],
+    ["60–89 min", "2 pontos"],
+    ["90+ min", "3 pontos"],
+  ];
+
+  return (
+    <main className="landing-page">
+      <header className="landing-nav">
+        <BrandLockup />
+        <nav aria-label="Navegação da página inicial"><a href="#como-funciona">Como funciona</a><a href="#regras">Regras</a><a href="#premiacao">Premiação</a></nav>
+        <button onClick={onStart}>Entrar <ArrowRight size={15} /></button>
+      </header>
+
+      <section className="landing-hero">
+        <div className="landing-hero-copy">
+          <span className="landing-pill"><Sparkles size={14} /> Desafio começa em 1º de setembro</span>
+          <h1>Consistência vence.<br /><em>Todo dia conta.</em></h1>
+          <p>Uma competição para todas as modalidades. Registre suas atividades, some até 3 pontos por dia e dispute uma premiação formada pelas inscrições.</p>
+          <div className="landing-actions"><button className="landing-primary" onClick={onStart}>Quero participar <ChevronRight size={17} /></button><a href="#regras">Ver as regras</a></div>
+          <div className="landing-trust"><span><ShieldCheck size={15} /> Atividades revisadas</span><span><UsersRound size={15} /> Competidor ou curioso</span></div>
+        </div>
+        <div className="landing-hero-art"><img src="/register-hero.png" alt="Rato CogRats correndo com a camisa Cognyte" /><span><b>3</b><small>pontos<br />por dia</small></span></div>
+      </section>
+
+      <section className="landing-highlights" aria-label="Resumo do desafio">
+        <div><Clock3 /><span><strong>90 minutos</strong><small>para atingir o máximo diário</small></span></div>
+        <div><CircleDollarSign /><span><strong>R$ 50</strong><small>inscrição do competidor</small></span></div>
+        <div><Trophy /><span><strong>70 · 20 · 10%</strong><small>divisão da premiação</small></span></div>
+      </section>
+
+      <section className="landing-section" id="como-funciona">
+        <div className="landing-section-heading"><span>PASSO A PASSO</span><h2>Simples para participar.<br />Difícil é ficar parado.</h2><p>Você entra, escolhe como quer participar e transforma sua frequência em pontos.</p></div>
+        <div className="landing-steps">
+          <article><b>01</b><span><UserRound /></span><h3>Crie seu perfil</h3><p>Informe nome, telefone, idade e, se quiser, uma foto.</p></article>
+          <article><b>02</b><span><UsersRound /></span><h3>Escolha seu modo</h3><p>Competidor disputa o prêmio. Curioso testa grátis e fica fora do ranking.</p></article>
+          <article><b>03</b><span><CircleDollarSign /></span><h3>Confirme a inscrição</h3><p>Competidores fazem o Pix de R$ 50 e aguardam a validação do administrador.</p></article>
+          <article><b>04</b><span><Dumbbell /></span><h3>Registre atividades</h3><p>Envie tempo, modalidade e foto. Os pontos passam por revisão.</p></article>
+        </div>
+      </section>
+
+      <section className="landing-rules" id="regras">
+        <div className="landing-rules-copy"><span>REGRA PRINCIPAL</span><h2>Frequência acima de excessos.</h2><p>Todo o tempo de atividade física válida feito no mesmo dia é somado, mesmo que venha de vários treinos ou modalidades.</p><ul><li><Check /> O limite é de 3 pontos por dia.</li><li><Check /> Treinos além de 90 minutos continuam nas estatísticas.</li><li><Check /> O tempo excedente não gera pontos adicionais.</li><li><Check /> Cada registro será revisado pelo administrador.</li></ul></div>
+        <div className="landing-score-card"><div className="score-card-head"><span><Footprints /> PONTUAÇÃO DIÁRIA</span><small>tempo total acumulado</small></div>{scoring.map(([time, points], index) => <div className={index === 3 ? "score-row max" : "score-row"} key={time}><span>{time}</span><i /><strong>{points}</strong></div>)}<p><Clock3 size={14} /> Fez 2, 3 ou 4 horas? O histórico registra tudo, mas o dia permanece com 3 pontos.</p></div>
+      </section>
+
+      <section className="landing-prize" id="premiacao">
+        <div className="landing-prize-copy"><span>PREMIAÇÃO COLETIVA</span><h2>Cada inscrição aumenta o prêmio.</h2><p>O valor arrecadado com os competidores será dividido integralmente entre os três primeiros colocados.</p><div className="curious-callout"><Eye /><span><strong>Quer só experimentar?</strong><small>O modo curioso é gratuito, não aparece no ranking e não concorre aos prêmios. Até 31 de agosto, pode virar competidor.</small></span></div></div>
+        <div className="landing-podium"><article className="second"><Medal /><small>2º LUGAR</small><strong>20%</strong></article><article className="first"><Trophy /><small>1º LUGAR</small><strong>70%</strong></article><article className="third"><Medal /><small>3º LUGAR</small><strong>10%</strong></article></div>
+      </section>
+
+      <section className="landing-modalities"><span><Dumbbell /> musculação</span><span>corrida</span><span>caminhada</span><span>vôlei</span><span>futebol</span><span>ciclismo</span><span>natação</span><span>CrossFit</span><span>e muito mais</span></section>
+
+      <section className="landing-final-cta"><CalendarDays /><span><small>PRÉ-TEMPORADA LIBERADA</small><h2>Comece a testar hoje.</h2><p>Monte seu perfil agora e decida até 1º de setembro como quer participar.</p></span><button className="landing-primary" onClick={onStart}>Criar meu perfil <ChevronRight size={17} /></button></section>
+      <footer className="landing-footer"><BrandLockup /><span>CogRats · Todo dia conta.</span></footer>
+    </main>
+  );
+}
+
+function LoginScreen({ onBack }: { onBack: () => void }) {
   return (
     <main className="auth-layout">
       <section className="auth-visual">
@@ -51,6 +113,7 @@ function LoginScreen() {
       </section>
       <section className="auth-panel">
         <BrandLockup />
+        <button className="auth-back" onClick={onBack}>← Voltar para as regras</button>
         <div className="auth-form-copy"><span className="onboarding-kicker">BEM-VINDO AO DESAFIO</span><h1>Entre para começar.</h1><p>Seu acesso é protegido pelo ChatGPT. Seus dados de participante ficam salvos com segurança no CogRats.</p></div>
         <a className="siwc-button" href="/signin-with-chatgpt?return_to=%2F"><LockKeyhole size={18} /> Entrar com ChatGPT <ChevronRight size={17} /></a>
         <div className="auth-benefits"><span><ShieldCheck size={16} /> Acesso protegido</span><span><Sparkles size={16} /> Pré-temporada liberada</span></div>
@@ -177,10 +240,10 @@ function PixScreen({ profile, onProfile }: { profile: UserProfile; onProfile: (p
     <main className="payment-screen"><header><BrandLockup /><span>Inscrição de {profile.name}</span></header><section className="payment-card">
       <div className="onboarding-progress centered"><span className="done"><b><Check size={13} /></b>Cadastro</span><i /><span className="done"><b><Check size={13} /></b>Perfil</span><i /><span className="active"><b>3</b>Pix</span></div>
       <span className="payment-icon"><CircleDollarSign /></span><h1>Finalize sua inscrição.</h1><p>Faça um Pix de <strong>R$ 50,00</strong>. Depois, avise que pagou e aguarde a aprovação do administrador.</p>
-      {pix ? <><div className="qr-frame"><QRCodeSVG value={pix.payload} size={190} level="M" bgColor="#ffffff" fgColor="#160e27" /><span>R$ 50,00</span></div><div className="pix-code"><span>{pix.payload}</span><button onClick={copy}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copiado" : "Copiar código"}</button></div>{!pix.configured && <div className="demo-pix-warning">QR de demonstração: o administrador ainda precisa configurar a chave Pix real.</div>}</> : <div className="qr-loading"><LoaderCircle className="spin" /><span>Gerando QR Code...</span></div>}
+      {pix ? <><div className="qr-frame"><QRCodeSVG value={pix.payload} size={190} level="M" bgColor="#ffffff" fgColor="#160e27" /><span>R$ 50,00</span></div><div className="pix-recipient"><span>Chave Pix (e-mail)</span><strong>grodriguessegalla@gmail.com</strong></div><div className="pix-code"><span>{pix.payload}</span><button onClick={copy}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copiado" : "Copiar código"}</button></div></> : <div className="qr-loading"><LoaderCircle className="spin" /><span>Gerando QR Code...</span></div>}
       {profile.paymentStatus === "rejected" && <div className="onboarding-error"><X size={15} />O pagamento anterior não foi identificado. Confira os dados e envie novamente.</div>}
       {error && <div className="onboarding-error"><X size={15} />{error}</div>}
-      <button className="onboarding-primary payment-confirm" onClick={confirm} disabled={!pix || saving}>{saving ? <LoaderCircle className="spin" size={18} /> : <CheckCircle2 size={18} />}{saving ? "Enviando..." : pix?.configured ? "Já fiz o Pix" : "Marcar pagamento de teste"}</button>
+      <button className="onboarding-primary payment-confirm" onClick={confirm} disabled={!pix || saving}>{saving ? <LoaderCircle className="spin" size={18} /> : <CheckCircle2 size={18} />}{saving ? "Enviando..." : "Já fiz o Pix"}</button>
       <small className="payment-security"><ShieldCheck size={14} /> O valor será destinado integralmente à premiação: 70%, 20% e 10%.</small>
     </section></main>
   );
