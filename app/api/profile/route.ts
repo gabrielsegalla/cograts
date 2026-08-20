@@ -1,17 +1,18 @@
-import { getChatGPTUser } from "../../chatgpt-auth";
 import { getBindings, getProfileById } from "../../../db/profiles";
+import { getAppUser, isSameOriginRequest } from "../../../lib/auth";
 
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"]);
 
 export async function GET() {
-  const user = await getChatGPTUser();
+  const user = await getAppUser();
   if (!user) return Response.json({ error: "Faça login para continuar." }, { status: 401 });
   return Response.json({ profile: await getProfileById(user.userId) });
 }
 
 export async function POST(request: Request) {
-  const user = await getChatGPTUser();
+  if (!isSameOriginRequest(request)) return Response.json({ error: "Origem da solicitação inválida." }, { status: 403 });
+  const user = await getAppUser();
   if (!user) return Response.json({ error: "Faça login para continuar." }, { status: 401 });
   if (await getProfileById(user.userId)) return Response.json({ error: "Seu cadastro já existe." }, { status: 409 });
 

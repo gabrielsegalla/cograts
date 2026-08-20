@@ -1,25 +1,37 @@
 "use client";
 
 import { QRCodeSVG } from "qrcode.react";
-import { ArrowRight, CalendarDays, Camera, Check, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, Copy, Dumbbell, Eye, Footprints, LoaderCircle, LockKeyhole, Medal, ShieldCheck, Sparkles, Trophy, Upload, UserRound, UsersRound, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Camera, Check, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, Copy, Dumbbell, Eye, Footprints, LoaderCircle, LockKeyhole, Medal, ShieldCheck, Sparkles, Trophy, Upload, UserPlus, UserRound, UsersRound, X } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import type { UserProfile } from "./profile-types";
 import { CogRatsApp } from "./CogRatsApp";
 
-type AuthUser = { displayName: string; email: string };
 type PixData = { payload: string; configured: boolean; amount: number };
 
-export function OnboardingFlow({ user, initialProfile }: { user: AuthUser | null; initialProfile: UserProfile | null }) {
+export function OnboardingFlow({ initialProfile }: { initialProfile: UserProfile | null }) {
   const [profile, setProfile] = useState(initialProfile);
+  const [authenticated, setAuthenticated] = useState(Boolean(initialProfile));
   const [adminOverride, setAdminOverride] = useState(false);
-  const [publicStage, setPublicStage] = useState<"landing" | "login">("landing");
+  const [publicStage, setPublicStage] = useState<"landing" | "login" | "register">("landing");
 
-  if (!user) return publicStage === "landing" ? <LandingPage onStart={() => setPublicStage("login")} /> : <LoginScreen onBack={() => setPublicStage("landing")} />;
-  if (!profile) return <RegistrationScreen user={user} onRegistered={setProfile} />;
-  if (!profile.participantMode) return <ModeScreen profile={profile} onSelected={setProfile} />;
+  const completeAuthentication = (nextProfile: UserProfile) => {
+    setProfile(nextProfile);
+    setAuthenticated(true);
+  };
+  const logout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    window.location.href = "/";
+  };
+
+  if (!authenticated || !profile) {
+    if (publicStage === "landing") return <LandingPage onStart={() => setPublicStage("login")} />;
+    if (publicStage === "register") return <RegistrationScreen onRegistered={completeAuthentication} onBack={() => setPublicStage("login")} />;
+    return <LoginScreen onAuthenticated={completeAuthentication} onBack={() => setPublicStage("landing")} onRegister={() => setPublicStage("register")} />;
+  }
+  if (!profile.participantMode) return <ModeScreen profile={profile} onSelected={setProfile} onLogout={logout} />;
   if (profile.participantMode === "competitor" && profile.paymentStatus !== "approved" && !adminOverride) {
-    if (profile.paymentStatus === "pending") return <ApprovalWaitingScreen profile={profile} onProfile={setProfile} onAdminAccess={() => setAdminOverride(true)} />;
-    return <PixScreen profile={profile} onProfile={setProfile} />;
+    if (profile.paymentStatus === "pending") return <ApprovalWaitingScreen profile={profile} onProfile={setProfile} onAdminAccess={() => setAdminOverride(true)} onLogout={logout} />;
+    return <PixScreen profile={profile} onProfile={setProfile} onLogout={logout} />;
   }
 
   const firstName = profile.name.split(" ")[0] || profile.name;
@@ -30,6 +42,8 @@ export function OnboardingFlow({ user, initialProfile }: { user: AuthUser | null
       initialMode={profile.participantMode === "competitor" ? "competidor" : "curioso"}
       photoUrl={profile.photoUrl}
       isAdmin={profile.role === "admin"}
+      currentProfile={profile}
+      onLogout={logout}
       onModeChange={async (nextMode) => {
         const updated = await selectMode(nextMode === "competidor" ? "competitor" : "curious");
         setProfile(updated);
@@ -104,7 +118,23 @@ function LandingPage({ onStart }: { onStart: () => void }) {
   );
 }
 
-function LoginScreen({ onBack }: { onBack: () => void }) {
+function LoginScreen({ onAuthenticated, onBack, onRegister }: { onAuthenticated: (profile: UserProfile) => void; onBack: () => void; onRegister: () => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    const response = await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+    const result = await response.json() as { profile?: UserProfile; error?: string };
+    setSaving(false);
+    if (!response.ok || !result.profile) return setError(result.error ?? "Não foi possível entrar.");
+    onAuthenticated(result.profile);
+  };
+
   return (
     <main className="auth-layout">
       <section className="auth-visual">
@@ -114,17 +144,25 @@ function LoginScreen({ onBack }: { onBack: () => void }) {
       <section className="auth-panel">
         <BrandLockup />
         <button className="auth-back" onClick={onBack}>← Voltar para as regras</button>
-        <div className="auth-form-copy"><span className="onboarding-kicker">BEM-VINDO AO DESAFIO</span><h1>Entre para começar.</h1><p>Seu acesso é protegido pelo ChatGPT. Seus dados de participante ficam salvos com segurança no CogRats.</p></div>
-        <a className="siwc-button" href="/signin-with-chatgpt?return_to=%2F"><LockKeyhole size={18} /> Entrar com ChatGPT <ChevronRight size={17} /></a>
-        <div className="auth-benefits"><span><ShieldCheck size={16} /> Acesso protegido</span><span><Sparkles size={16} /> Pré-temporada liberada</span></div>
+        <div className="auth-form-copy"><span className="onboarding-kicker">BEM-VINDO AO DESAFIO</span><h1>Entre para começar.</h1><p>Use o e-mail e a senha escolhidos no cadastro.</p></div>
+        <form className="login-form" onSubmit={submit}>
+          <label><span>E-mail</span><input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@email.com" /></label>
+          <label><span>Senha</span><input required type="password" autoComplete="current-password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Sua senha" /></label>
+          {error && <div className="onboarding-error"><X size={15} />{error}</div>}
+          <button className="siwc-button" disabled={saving}>{saving ? <LoaderCircle className="spin" size={18} /> : <LockKeyhole size={18} />}{saving ? "Entrando..." : "Entrar"}<ChevronRight size={17} /></button>
+        </form>
+        <button className="create-account-link" onClick={onRegister}><UserPlus size={16} /> Ainda não tenho conta</button>
+        <div className="auth-benefits"><span><ShieldCheck size={16} /> Senha protegida</span><span><Sparkles size={16} /> Pré-temporada liberada</span></div>
         <p className="auth-terms">Ao entrar, você concorda com as regras da competição e com a validação administrativa das atividades e do pagamento.</p>
       </section>
     </main>
   );
 }
 
-function RegistrationScreen({ user, onRegistered }: { user: AuthUser; onRegistered: (profile: UserProfile) => void }) {
-  const [name, setName] = useState(user.displayName);
+function RegistrationScreen({ onRegistered, onBack }: { onRegistered: (profile: UserProfile) => void; onBack: () => void }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [age, setAge] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
@@ -139,10 +177,12 @@ function RegistrationScreen({ user, onRegistered }: { user: AuthUser; onRegister
     setError("");
     const form = new FormData();
     form.set("name", name);
+    form.set("email", email);
+    form.set("password", password);
     form.set("phone", phone);
     form.set("age", age);
     if (photo) form.set("photo", photo);
-    const response = await fetch("/api/profile", { method: "POST", body: form });
+    const response = await fetch("/api/auth/register", { method: "POST", body: form });
     const result = await response.json() as { profile?: UserProfile; error?: string };
     setSaving(false);
     if (!response.ok || !result.profile) return setError(result.error ?? "Não foi possível concluir o cadastro.");
@@ -163,6 +203,7 @@ function RegistrationScreen({ user, onRegistered }: { user: AuthUser; onRegister
       </section>
       <section className="auth-panel registration-panel">
         <BrandLockup />
+        <button className="auth-back registration-back" onClick={onBack}>← Já tenho uma conta</button>
         <div className="onboarding-progress"><span className="active"><b>1</b>Cadastro</span><i /><span><b>2</b>Perfil</span><i /><span><b>3</b>Confirmação</span></div>
         <div className="auth-form-copy"><span className="onboarding-kicker">CRIE SEU PERFIL</span><h1>Conte um pouco sobre você.</h1><p>Esses dados serão usados na competição e na validação do seu cadastro.</p></div>
         <form className="registration-form" onSubmit={submit}>
@@ -172,8 +213,9 @@ function RegistrationScreen({ user, onRegistered }: { user: AuthUser; onRegister
             <div><strong>Foto de perfil <small>(opcional)</small></strong><p>JPG, PNG, WEBP ou HEIC · até 5 MB</p><button type="button" onClick={() => inputRef.current?.click()}><Upload size={13} /> Escolher foto</button></div>
           </div>
           <label><span>Nome completo</span><input required minLength={2} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="Seu nome completo" /></label>
+          <label><span>E-mail para login</span><input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@email.com" /></label>
+          <label><span>Crie uma senha</span><input required type="password" autoComplete="new-password" minLength={8} maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 8 caracteres" /><small className="password-note"><LockKeyhole size={11} /> Sua senha é armazenada de forma protegida</small></label>
           <div className="registration-row"><label><span>Telefone com DDD</span><input required inputMode="tel" value={phone} onChange={(event) => setPhone(formatPhone(event.target.value))} placeholder="(11) 99999-9999" /></label><label className="age-field"><span>Idade</span><input required inputMode="numeric" type="number" min="18" max="100" value={age} onChange={(event) => setAge(event.target.value)} placeholder="18+" /></label></div>
-          <label><span>E-mail de acesso</span><input disabled value={user.email} /><small className="field-note"><LockKeyhole size={11} /> Vinculado ao seu login ChatGPT</small></label>
           {error && <div className="onboarding-error"><X size={15} />{error}</div>}
           <button className="onboarding-primary" disabled={saving}>{saving ? <LoaderCircle className="spin" size={18} /> : <ChevronRight size={18} />} {saving ? "Salvando..." : "Continuar para escolher o perfil"}</button>
         </form>
@@ -182,7 +224,7 @@ function RegistrationScreen({ user, onRegistered }: { user: AuthUser; onRegister
   );
 }
 
-function ModeScreen({ profile, onSelected }: { profile: UserProfile; onSelected: (profile: UserProfile) => void }) {
+function ModeScreen({ profile, onSelected, onLogout }: { profile: UserProfile; onSelected: (profile: UserProfile) => void; onLogout: () => void }) {
   const [selected, setSelected] = useState<"competitor" | "curious" | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -196,7 +238,7 @@ function ModeScreen({ profile, onSelected }: { profile: UserProfile; onSelected:
 
   return (
     <main className="choice-screen">
-      <header><BrandLockup /><a href="/signout-with-chatgpt?return_to=%2F">Sair</a></header>
+      <header><BrandLockup /><button className="header-logout" onClick={onLogout}>Sair</button></header>
       <section className="choice-content">
         <div className="onboarding-progress centered"><span className="done"><b><Check size={13} /></b>Cadastro</span><i /><span className="active"><b>2</b>Perfil</span><i /><span><b>3</b>Confirmação</span></div>
         <span className="onboarding-kicker">OLÁ, {profile.name.split(" ")[0].toUpperCase()}</span><h1>Como você quer participar?</h1><p className="choice-lead">Você pode testar a plataforma agora. O modo curioso poderá virar competidor até o desafio começar, em 1º de setembro.</p>
@@ -212,7 +254,7 @@ function ModeScreen({ profile, onSelected }: { profile: UserProfile; onSelected:
   );
 }
 
-function PixScreen({ profile, onProfile }: { profile: UserProfile; onProfile: (profile: UserProfile) => void }) {
+function PixScreen({ profile, onProfile, onLogout }: { profile: UserProfile; onProfile: (profile: UserProfile) => void; onLogout: () => void }) {
   const [pix, setPix] = useState<PixData | null>(null);
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -237,7 +279,7 @@ function PixScreen({ profile, onProfile }: { profile: UserProfile; onProfile: (p
   };
 
   return (
-    <main className="payment-screen"><header><BrandLockup /><span>Inscrição de {profile.name}</span></header><section className="payment-card">
+    <main className="payment-screen"><header><BrandLockup /><span>Inscrição de {profile.name}</span><button className="header-logout" onClick={onLogout}>Sair</button></header><section className="payment-card">
       <div className="onboarding-progress centered"><span className="done"><b><Check size={13} /></b>Cadastro</span><i /><span className="done"><b><Check size={13} /></b>Perfil</span><i /><span className="active"><b>3</b>Pix</span></div>
       <span className="payment-icon"><CircleDollarSign /></span><h1>Finalize sua inscrição.</h1><p>Faça um Pix de <strong>R$ 50,00</strong>. Depois, avise que pagou e aguarde a aprovação do administrador.</p>
       {pix ? <><div className="qr-frame"><QRCodeSVG value={pix.payload} size={190} level="M" bgColor="#ffffff" fgColor="#160e27" /><span>R$ 50,00</span></div><div className="pix-recipient"><span>Chave Pix (e-mail)</span><strong>grodriguessegalla@gmail.com</strong></div><div className="pix-code"><span>{pix.payload}</span><button onClick={copy}>{copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Copiado" : "Copiar código"}</button></div></> : <div className="qr-loading"><LoaderCircle className="spin" /><span>Gerando QR Code...</span></div>}
@@ -249,7 +291,7 @@ function PixScreen({ profile, onProfile }: { profile: UserProfile; onProfile: (p
   );
 }
 
-function ApprovalWaitingScreen({ profile, onProfile, onAdminAccess }: { profile: UserProfile; onProfile: (profile: UserProfile) => void; onAdminAccess: () => void }) {
+function ApprovalWaitingScreen({ profile, onProfile, onAdminAccess, onLogout }: { profile: UserProfile; onProfile: (profile: UserProfile) => void; onAdminAccess: () => void; onLogout: () => void }) {
   useEffect(() => {
     const timer = window.setInterval(async () => {
       const response = await fetch("/api/profile");
@@ -260,7 +302,7 @@ function ApprovalWaitingScreen({ profile, onProfile, onAdminAccess }: { profile:
     return () => window.clearInterval(timer);
   }, [onProfile]);
 
-  return <main className="payment-screen waiting-screen"><header><BrandLockup /><a href="/signout-with-chatgpt?return_to=%2F">Sair</a></header><section className="payment-card waiting-card"><span className="waiting-animation"><Clock3 /></span><span className="onboarding-kicker">PAGAMENTO EM ANÁLISE</span><h1>Agora é com a gente.</h1><p>Recebemos sua confirmação. O administrador vai conferir o Pix e liberar sua participação no ranking.</p><div className="approval-timeline"><span className="done"><b><Check /></b><small>Cadastro</small></span><i /><span className="done"><b><Check /></b><small>Pix enviado</small></span><i /><span className="current"><b><LoaderCircle className="spin" /></b><small>Aprovação</small></span></div><div className="waiting-note"><ShieldCheck size={18} /><span>Você receberá acesso automaticamente assim que o pagamento for aprovado.</span></div>{profile.role === "admin" && <button className="admin-access-link" onClick={onAdminAccess}>Abrir painel administrativo <ChevronRight size={16} /></button>}</section></main>;
+  return <main className="payment-screen waiting-screen"><header><BrandLockup /><button className="header-logout" onClick={onLogout}>Sair</button></header><section className="payment-card waiting-card"><span className="waiting-animation"><Clock3 /></span><span className="onboarding-kicker">PAGAMENTO EM ANÁLISE</span><h1>Agora é com a gente.</h1><p>Recebemos sua confirmação. O administrador vai conferir o Pix e liberar sua participação no ranking.</p><div className="approval-timeline"><span className="done"><b><Check /></b><small>Cadastro</small></span><i /><span className="done"><b><Check /></b><small>Pix enviado</small></span><i /><span className="current"><b><LoaderCircle className="spin" /></b><small>Aprovação</small></span></div><div className="waiting-note"><ShieldCheck size={18} /><span>Você receberá acesso automaticamente assim que o pagamento for aprovado.</span></div>{profile.role === "admin" && <button className="admin-access-link" onClick={onAdminAccess}>Abrir painel administrativo <ChevronRight size={16} /></button>}</section></main>;
 }
 
 async function selectMode(mode: "competitor" | "curious") {

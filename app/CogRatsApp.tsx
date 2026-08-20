@@ -21,10 +21,13 @@ import {
   HelpCircle,
   Home,
   Info,
+  LogOut,
+  Mail,
   Medal,
   Menu,
   MoreHorizontal,
   PersonStanding,
+  Phone,
   Plus,
   Search,
   Settings,
@@ -39,7 +42,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import type { PendingPayment } from "./profile-types";
+import type { PendingPayment, UserProfile } from "./profile-types";
 
 type View = "inicio" | "ranking" | "registrar" | "perfil" | "admin";
 type ParticipantMode = "competidor" | "curioso";
@@ -126,14 +129,14 @@ function ProgressRing({ value, total, label }: { value: number; total: number; l
   );
 }
 
-export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor", photoUrl = null, isAdmin = false, onModeChange }: { displayName: string; isSignedIn: boolean; initialMode?: ParticipantMode; photoUrl?: string | null; isAdmin?: boolean; onModeChange?: (mode: ParticipantMode) => Promise<void> }) {
+export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor", photoUrl = null, isAdmin = false, currentProfile, onModeChange, onLogout }: { displayName: string; isSignedIn: boolean; initialMode?: ParticipantMode; photoUrl?: string | null; isAdmin?: boolean; currentProfile: UserProfile; onModeChange?: (mode: ParticipantMode) => Promise<void>; onLogout: () => void }) {
   const [view, setView] = useState<View>("inicio");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [entryOpen, setEntryOpen] = useState(false);
   const [mode, setMode] = useState<ParticipantMode>(initialMode);
   const [toast, setToast] = useState("");
   const [reviews, setReviews] = useState(initialReviews);
-  const [selectedAthlete, setSelectedAthlete] = useState(athletes[7]);
+  const [selectedAthlete, setSelectedAthlete] = useState<Athlete | null>(null);
   const [search, setSearch] = useState("");
   const [activityType, setActivityType] = useState("Musculação");
   const [duration, setDuration] = useState("");
@@ -157,7 +160,7 @@ export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor"
   const newPoints = pointsForMinutes(Number(duration) || 0);
 
   const navigate = (next: View) => {
-    if (next === "perfil") setSelectedAthlete(athletes[7]);
+    if (next === "perfil") setSelectedAthlete(null);
     setView(next);
     setMobileMenu(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -176,8 +179,8 @@ export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor"
     if (!photoName) return setFormError("Adicione uma foto para comprovar a atividade.");
     const nextReview: Review = {
       id: Date.now(),
-      athlete: `${displayName} Costa`,
-      initials: displayName.slice(0, 1).toUpperCase() + "C",
+      athlete: currentProfile.name,
+      initials: initialsFromName(currentProfile.name),
       color: "#a66cff",
       sport: activityType,
       duration: Number(duration),
@@ -241,6 +244,7 @@ export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor"
           <p>Participe sem pagar e registre sua evolução no modo curioso.</p>
           <button onClick={() => setEntryOpen(true)}>Conhecer modo</button>
         </div>
+        <button className="sidebar-logout" onClick={onLogout}><LogOut size={18} /> Sair da conta</button>
         <button className="sidebar-help"><HelpCircle size={18} /> Central de ajuda</button>
       </aside>
 
@@ -257,7 +261,7 @@ export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor"
           <div className="top-actions">
             <button className="icon-button" aria-label="Configurações"><Settings size={19} /></button>
             <button className="account-button" onClick={() => navigate("perfil")}>
-              <Avatar initials={`${displayName.slice(0, 1).toUpperCase()}C`} color="#a66cff" size="sm" photoUrl={photoUrl} />
+              <Avatar initials={initialsFromName(currentProfile.name)} color="#a66cff" size="sm" photoUrl={photoUrl} />
               <span><strong>{displayName}</strong><small>{isSignedIn ? "Conta verificada" : "Demonstração"}</small></span>
               <ChevronDown size={15} />
             </button>
@@ -270,7 +274,7 @@ export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor"
           {view === "registrar" && (
             <RegisterView activityType={activityType} setActivityType={setActivityType} duration={duration} setDuration={setDuration} note={note} setNote={setNote} photoName={photoName} photoPreview={photoPreview} setPhotoName={setPhotoName} setPhotoPreview={setPhotoPreview} fileRef={fileRef} formError={formError} submitActivity={submitActivity} newPoints={newPoints} />
           )}
-          {view === "perfil" && <ProfileView athlete={selectedAthlete} mode={mode} setEntryOpen={setEntryOpen} />}
+          {view === "perfil" && <ProfileView athlete={selectedAthlete} profile={currentProfile} mode={mode} setEntryOpen={setEntryOpen} />}
           {view === "admin" && isAdmin && <AdminView reviews={reviews} updateReview={updateReview} />}
         </div>
       </main>
@@ -433,22 +437,36 @@ function RegisterView({ activityType, setActivityType, duration, setDuration, no
   );
 }
 
-function ProfileView({ athlete, mode, setEntryOpen }: { athlete: Athlete; mode: ParticipantMode; setEntryOpen: (value: boolean) => void }) {
-  const isMe = athlete.id === "marina";
+function ProfileView({ athlete, profile, mode, setEntryOpen }: { athlete: Athlete | null; profile: UserProfile; mode: ParticipantMode; setEntryOpen: (value: boolean) => void }) {
+  const isMe = athlete === null;
+  const currentAthlete: Athlete = athlete ?? {
+    id: profile.id,
+    name: profile.name,
+    initials: initialsFromName(profile.name),
+    color: "#a66cff",
+    points: 0,
+    minutes: 0,
+    streak: 0,
+    activities: 0,
+    sport: mode === "competidor" ? "Competidor" : "Curioso",
+    city: "CogRats",
+  };
+  const joinedAt = new Intl.DateTimeFormat("pt-BR", { month: "short", year: "numeric" }).format(new Date(profile.createdAt));
   return (
     <div className="page-view profile-view">
       <div className="profile-cover"><div className="cover-grid" /><span>COGRATS · TEMPORADA 01</span></div>
       <section className="profile-header">
-        <Avatar initials={athlete.initials} color={athlete.color} size="xl" />
-        <div className="profile-identity"><div><h1>{athlete.name}</h1>{isMe && <BadgeCheck size={19} />}</div><p>{athlete.city} · membro desde ago 2026</p><span>{sportIcon(athlete.sport)} {athlete.sport}</span></div>
+        <Avatar initials={currentAthlete.initials} color={currentAthlete.color} size="xl" photoUrl={isMe ? profile.photoUrl : null} />
+        <div className="profile-identity"><div><h1>{currentAthlete.name}</h1>{isMe && <BadgeCheck size={19} />}</div><p>{currentAthlete.city} · membro desde {joinedAt}</p><span>{isMe ? mode === "competidor" ? <BadgeCheck size={18} /> : <Eye size={18} /> : sportIcon(currentAthlete.sport)} {currentAthlete.sport}</span></div>
         {isMe ? <button className="outline-button" onClick={() => setEntryOpen(true)}>{mode === "competidor" ? <BadgeCheck size={16} /> : <Eye size={16} />}{mode === "competidor" ? "Inscrição confirmada" : "Modo curioso"}</button> : <button className="outline-button"><UserRound size={16} /> Ver perfil</button>}
       </section>
+      {isMe && <section className="profile-data-card"><div><span>DADOS CADASTRAIS</span><h2>Minhas informações</h2><p>Os dados usados para sua conta e participação no desafio.</p></div><dl><div><dt><Mail size={15} /> E-mail</dt><dd>{profile.email}</dd></div><div><dt><Phone size={15} /> Telefone</dt><dd>{formatRegisteredPhone(profile.phone)}</dd></div><div><dt><UserRound size={15} /> Idade</dt><dd>{profile.age} anos</dd></div><div><dt><BadgeCheck size={15} /> Perfil</dt><dd>{mode === "competidor" ? "Competidor" : "Curioso"}</dd></div></dl></section>}
       <div className="profile-grid">
         <div className="profile-main">
-          <div className="profile-stats"><div><span>Posição</span><strong>{athletes.findIndex((item) => item.id === athlete.id) + 1}º</strong><small>no ranking</small></div><div><span>Pontos</span><strong>{athlete.points}</strong><small>confirmados</small></div><div><span>Tempo</span><strong>{Math.floor(athlete.minutes / 60)}h</strong><small>{athlete.minutes % 60} min</small></div><div><span>Sequência</span><strong>{athlete.streak}</strong><small>dias seguidos</small></div></div>
+          <div className="profile-stats"><div><span>Posição</span><strong>{isMe ? mode === "competidor" ? "—" : "—" : `${athletes.findIndex((item) => item.id === currentAthlete.id) + 1}º`}</strong><small>{mode === "curioso" && isMe ? "fora do ranking" : "no ranking"}</small></div><div><span>Pontos</span><strong>{currentAthlete.points}</strong><small>confirmados</small></div><div><span>Tempo</span><strong>{Math.floor(currentAthlete.minutes / 60)}h</strong><small>{currentAthlete.minutes % 60} min</small></div><div><span>Sequência</span><strong>{currentAthlete.streak}</strong><small>dias seguidos</small></div></div>
           <div className="profile-section-title"><div><span>HISTÓRICO</span><h2>Atividades recentes</h2></div><button>Ver todas <ChevronRight size={15} /></button></div>
           <div className="activity-feed">
-            {[{ sport: athlete.sport, duration: 72, when: "Hoje, 07:18", pts: 2 }, { sport: "Caminhada", duration: 35, when: "Ontem, 18:42", pts: 1 }, { sport: athlete.sport, duration: 94, when: "Segunda, 06:55", pts: 3 }].map((item, index) => (
+            {isMe ? <div className="empty-state"><Activity size={25} /><strong>Nenhuma atividade registrada ainda.</strong><span>Seus treinos aprovados aparecerão aqui.</span></div> : [{ sport: currentAthlete.sport, duration: 72, when: "Hoje, 07:18", pts: 2 }, { sport: "Caminhada", duration: 35, when: "Ontem, 18:42", pts: 1 }, { sport: currentAthlete.sport, duration: 94, when: "Segunda, 06:55", pts: 3 }].map((item, index) => (
               <div className="feed-item" key={index}><span className="feed-photo">{sportIcon(item.sport)}</span><div><strong>{item.sport}</strong><small>{item.when}</small></div><span className="feed-duration"><Clock3 size={14} /> {item.duration} min</span><span className="status approved"><Check size={13} /> Aprovada</span><b>+{item.pts} pts</b></div>
             ))}
           </div>
@@ -457,6 +475,18 @@ function ProfileView({ athlete, mode, setEntryOpen }: { athlete: Athlete; mode: 
       </div>
     </div>
   );
+}
+
+function initialsFromName(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return `${parts[0]?.[0] ?? "C"}${parts.length > 1 ? parts.at(-1)?.[0] ?? "" : ""}`.toUpperCase();
+}
+
+function formatRegisteredPhone(phone: string) {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  if (digits.length === 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  return phone;
 }
 
 function AdminView({ reviews, updateReview }: { reviews: Review[]; updateReview: (id: number, state: ReviewState) => void }) {

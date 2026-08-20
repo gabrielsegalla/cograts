@@ -1,8 +1,9 @@
-import { getChatGPTUser } from "../../../chatgpt-auth";
 import { getBindings, getProfileById } from "../../../../db/profiles";
+import { getAppUser, isSameOriginRequest } from "../../../../lib/auth";
 
-export async function POST() {
-  const user = await getChatGPTUser();
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) return Response.json({ error: "Origem da solicitação inválida." }, { status: 403 });
+  const user = await getAppUser();
   if (!user) return Response.json({ error: "Faça login para continuar." }, { status: 401 });
   const profile = await getProfileById(user.userId);
   if (!profile || profile.participantMode !== "competitor") return Response.json({ error: "Escolha o perfil competidor primeiro." }, { status: 409 });

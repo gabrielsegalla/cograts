@@ -1,15 +1,16 @@
-import { getChatGPTUser } from "../../../chatgpt-auth";
 import { getBindings, getProfileById, listPendingPayments, requireAdminProfile } from "../../../../db/profiles";
+import { getAppUser, isSameOriginRequest } from "../../../../lib/auth";
 
 export async function GET() {
-  const user = await getChatGPTUser();
+  const user = await getAppUser();
   if (!user) return Response.json({ error: "Faça login para continuar." }, { status: 401 });
   if (!await requireAdminProfile(user.userId)) return Response.json({ error: "Acesso exclusivo do administrador." }, { status: 403 });
   return Response.json({ payments: await listPendingPayments() });
 }
 
 export async function PATCH(request: Request) {
-  const user = await getChatGPTUser();
+  if (!isSameOriginRequest(request)) return Response.json({ error: "Origem da solicitação inválida." }, { status: 403 });
+  const user = await getAppUser();
   if (!user) return Response.json({ error: "Faça login para continuar." }, { status: 401 });
   if (!await requireAdminProfile(user.userId)) return Response.json({ error: "Acesso exclusivo do administrador." }, { status: 403 });
   const body = await request.json().catch(() => null) as { userId?: string; decision?: string } | null;

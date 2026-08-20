@@ -1,8 +1,8 @@
-import { getChatGPTUser } from "../../../chatgpt-auth";
 import { getBindings } from "../../../../db/profiles";
+import { getAppUser } from "../../../../lib/auth";
 
 export async function GET() {
-  const user = await getChatGPTUser();
+  const user = await getAppUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
   const row = await getBindings().DB.prepare("SELECT photo_key, photo_content_type FROM profiles WHERE id = ? LIMIT 1")
     .bind(user.userId)

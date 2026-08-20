@@ -1,8 +1,8 @@
-import { getChatGPTUser } from "../../../chatgpt-auth";
 import { getBindings, requireAdminProfile } from "../../../../db/profiles";
+import { getAppUser } from "../../../../lib/auth";
 
 export async function GET(request: Request) {
-  const user = await getChatGPTUser();
+  const user = await getAppUser();
   if (!user || !await requireAdminProfile(user.userId)) return new Response("Forbidden", { status: 403 });
   const userId = new URL(request.url).searchParams.get("user_id");
   if (!userId) return new Response("Bad request", { status: 400 });

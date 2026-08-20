@@ -36,3 +36,28 @@ test("generates the production Pix BR Code without a demo fallback", async () =>
   assert.match(pix, /0x1021/);
   assert.match(pix, /0xffff/);
 });
+
+test("supports database accounts, protected sessions, and real profile data", async () => {
+  const [onboarding, app, auth, loginRoute, migration] = await Promise.all([
+    readProjectFile("app/OnboardingFlow.tsx"),
+    readProjectFile("app/CogRatsApp.tsx"),
+    readProjectFile("lib/auth.ts"),
+    readProjectFile("app/api/auth/login/route.ts"),
+    readProjectFile("drizzle/0001_slow_tusk.sql"),
+  ]);
+
+  assert.match(onboarding, /\/api\/auth\/register/);
+  assert.match(onboarding, /\/api\/auth\/login/);
+  assert.match(onboarding, /\/api\/auth\/logout/);
+  assert.match(onboarding, /type="password"/);
+  assert.match(app, /Minhas informações/);
+  assert.match(app, /profile\.email/);
+  assert.match(app, /profile\.phone/);
+  assert.match(app, /profile\.age/);
+  assert.match(auth, /PBKDF2_ITERATIONS = 600_000/);
+  assert.match(auth, /HttpOnly; SameSite=Strict/);
+  assert.match(auth, /__Host-cograts_session/);
+  assert.match(loginRoute, /MAX_FAILED_ATTEMPTS = 5/);
+  assert.match(migration, /CREATE TABLE `accounts`/);
+  assert.match(migration, /CREATE TABLE `sessions`/);
+});
