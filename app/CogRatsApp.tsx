@@ -7,6 +7,7 @@ import {
   CalendarDays,
   Camera,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -38,6 +39,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import type { PendingPayment } from "./profile-types";
 
 type View = "inicio" | "ranking" | "registrar" | "perfil" | "admin";
 type ParticipantMode = "competidor" | "curioso";
@@ -102,8 +104,8 @@ const pointsForMinutes = (minutes: number) => {
   return 3;
 };
 
-function Avatar({ initials, color, size = "md" }: { initials: string; color: string; size?: "sm" | "md" | "lg" | "xl" }) {
-  return <span className={`avatar avatar-${size}`} style={{ "--avatar": color } as React.CSSProperties}>{initials}</span>;
+function Avatar({ initials, color, size = "md", photoUrl }: { initials: string; color: string; size?: "sm" | "md" | "lg" | "xl"; photoUrl?: string | null }) {
+  return <span className={`avatar avatar-${size}`} style={{ "--avatar": color } as React.CSSProperties}>{photoUrl ? <img src={photoUrl} alt="" /> : initials}</span>;
 }
 
 function Logo() {
@@ -124,11 +126,11 @@ function ProgressRing({ value, total, label }: { value: number; total: number; l
   );
 }
 
-export function CogRatsApp({ displayName, isSignedIn }: { displayName: string; isSignedIn: boolean }) {
+export function CogRatsApp({ displayName, isSignedIn, initialMode = "competidor", photoUrl = null, isAdmin = false, onModeChange }: { displayName: string; isSignedIn: boolean; initialMode?: ParticipantMode; photoUrl?: string | null; isAdmin?: boolean; onModeChange?: (mode: ParticipantMode) => Promise<void> }) {
   const [view, setView] = useState<View>("inicio");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [entryOpen, setEntryOpen] = useState(false);
-  const [mode, setMode] = useState<ParticipantMode>("competidor");
+  const [mode, setMode] = useState<ParticipantMode>(initialMode);
   const [toast, setToast] = useState("");
   const [reviews, setReviews] = useState(initialReviews);
   const [selectedAthlete, setSelectedAthlete] = useState(athletes[7]);
@@ -198,10 +200,15 @@ export function CogRatsApp({ displayName, isSignedIn }: { displayName: string; i
     setToast(state === "approved" ? "Atividade aprovada e ranking atualizado." : "Atividade recusada. O atleta será notificado.");
   };
 
-  const chooseMode = (next: ParticipantMode) => {
-    setMode(next);
-    setEntryOpen(false);
-    setToast(next === "competidor" ? "Inscrição competitiva selecionada." : "Modo curioso ativado: você está fora do ranking e da premiação.");
+  const chooseMode = async (next: ParticipantMode) => {
+    try {
+      if (onModeChange && next !== mode) await onModeChange(next);
+      setMode(next);
+      setEntryOpen(false);
+      setToast(next === "competidor" ? "Perfil competidor selecionado. Conclua o Pix para entrar no ranking." : "Modo curioso ativado: você está fora do ranking e da premiação.");
+    } catch (reason) {
+      setToast(reason instanceof Error ? reason.message : "Não foi possível alterar o perfil.");
+    }
   };
 
   const navItems: { id: View; label: string; icon: React.ReactNode }[] = [
@@ -223,10 +230,10 @@ export function CogRatsApp({ displayName, isSignedIn }: { displayName: string; i
               {item.icon}<span>{item.label}</span>{item.id === "registrar" && <span className="nav-dot" />}
             </button>
           ))}
-          <span className="nav-caption admin-caption">GESTÃO</span>
-          <button onClick={() => navigate("admin")} className={view === "admin" ? "active" : ""}>
-            <ShieldCheck size={19} /><span>Revisão admin</span><span className="nav-count">{reviews.filter((item) => item.state === "pending").length}</span>
-          </button>
+          {isAdmin && <><span className="nav-caption admin-caption">GESTÃO</span>
+            <button onClick={() => navigate("admin")} className={view === "admin" ? "active" : ""}>
+              <ShieldCheck size={19} /><span>Revisão admin</span><span className="nav-count">{reviews.filter((item) => item.state === "pending").length}</span>
+            </button></>}
         </nav>
         <div className="sidebar-promo">
           <div className="promo-eye"><Eye size={17} /></div>
@@ -250,21 +257,21 @@ export function CogRatsApp({ displayName, isSignedIn }: { displayName: string; i
           <div className="top-actions">
             <button className="icon-button" aria-label="Configurações"><Settings size={19} /></button>
             <button className="account-button" onClick={() => navigate("perfil")}>
-              <Avatar initials="MC" color="#a66cff" size="sm" />
-              <span><strong>{displayName} Costa</strong><small>{isSignedIn ? "Conta verificada" : "Demonstração"}</small></span>
+              <Avatar initials={`${displayName.slice(0, 1).toUpperCase()}C`} color="#a66cff" size="sm" photoUrl={photoUrl} />
+              <span><strong>{displayName}</strong><small>{isSignedIn ? "Conta verificada" : "Demonstração"}</small></span>
               <ChevronDown size={15} />
             </button>
           </div>
         </header>
 
         <div className="content-wrap">
-          {view === "inicio" && <HomeView displayName={displayName} mode={mode} reviews={reviews} navigate={navigate} openProfile={openProfile} />}
+          {view === "inicio" && <HomeView displayName={displayName} mode={mode} reviews={reviews} navigate={navigate} openProfile={openProfile} openEntry={() => setEntryOpen(true)} />}
           {view === "ranking" && <RankingView athletes={visibleAthletes} search={search} setSearch={setSearch} openProfile={openProfile} />}
           {view === "registrar" && (
             <RegisterView activityType={activityType} setActivityType={setActivityType} duration={duration} setDuration={setDuration} note={note} setNote={setNote} photoName={photoName} photoPreview={photoPreview} setPhotoName={setPhotoName} setPhotoPreview={setPhotoPreview} fileRef={fileRef} formError={formError} submitActivity={submitActivity} newPoints={newPoints} />
           )}
           {view === "perfil" && <ProfileView athlete={selectedAthlete} mode={mode} setEntryOpen={setEntryOpen} />}
-          {view === "admin" && <AdminView reviews={reviews} updateReview={updateReview} />}
+          {view === "admin" && isAdmin && <AdminView reviews={reviews} updateReview={updateReview} />}
         </div>
       </main>
 
@@ -282,13 +289,13 @@ export function CogRatsApp({ displayName, isSignedIn }: { displayName: string; i
   );
 }
 
-function HomeView({ displayName, mode, reviews, navigate, openProfile }: { displayName: string; mode: ParticipantMode; reviews: Review[]; navigate: (view: View) => void; openProfile: (athlete: Athlete) => void }) {
+function HomeView({ displayName, mode, reviews, navigate, openProfile, openEntry }: { displayName: string; mode: ParticipantMode; reviews: Review[]; navigate: (view: View) => void; openProfile: (athlete: Athlete) => void; openEntry: () => void }) {
   const latestPending = reviews.find((item) => item.athlete.startsWith(displayName) && item.state === "pending");
   return (
     <div className="home-view">
       <section className="hero-grid">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="live-dot" /> COPA DO MOVIMENTO · AGO 2026</div>
+          <div className="eyebrow"><span className="live-dot" /> PRÉ-TEMPORADA · COMEÇA 1 SET 2026</div>
           <h1>Consistência vence.<br /><span>Todo dia conta.</span></h1>
           <p>Registre seus treinos, some até 3 pontos por dia e avance no ranking com qualquer atividade física.</p>
           <div className="hero-actions">
@@ -308,7 +315,7 @@ function HomeView({ displayName, mode, reviews, navigate, openProfile }: { displ
         </div>
       </section>
 
-      {mode === "curioso" && <div className="curious-banner"><Eye size={20} /><div><strong>Você está no modo curioso</strong><span>Seus treinos ficam no perfil, mas não geram posição nem prêmio.</span></div><button>Virar competidor</button></div>}
+      {mode === "curioso" && <div className="curious-banner"><Eye size={20} /><div><strong>Você está no modo curioso</strong><span>Seus treinos ficam no perfil, mas não geram posição nem prêmio.</span></div><button onClick={openEntry}>Virar competidor até 31/08</button></div>}
 
       <section className="dashboard-grid">
         <div className="dashboard-main">
@@ -457,6 +464,7 @@ function AdminView({ reviews, updateReview }: { reviews: Review[]; updateReview:
   return (
     <div className="page-view admin-view">
       <div className="page-title-row"><div><span className="page-kicker">PAINEL DE MODERAÇÃO</span><h1>Revisão de atividades</h1><p>Valide as evidências antes dos pontos entrarem no ranking.</p></div><div className="admin-badge"><ShieldCheck size={18} /> Acesso admin</div></div>
+      <PaymentApprovalQueue />
       <div className="admin-stats"><div><span className="stat-icon purple"><Clock3 /></span><p><small>Pendentes</small><strong>{pending.length}</strong></p></div><div><span className="stat-icon green"><Check /></span><p><small>Aprovadas hoje</small><strong>{reviews.filter((item) => item.state === "approved").length + 18}</strong></p></div><div><span className="stat-icon orange"><Activity /></span><p><small>Tempo médio</small><strong>64 min</strong></p></div><div><span className="stat-icon blue"><Users /></span><p><small>Competidores</small><strong>48</strong></p></div></div>
       <div className="review-toolbar"><div><h2>Fila de análise</h2><span>{pending.length} registros aguardando</span></div><button><Clock3 size={16} /> Mais antigos primeiro <ChevronDown size={14} /></button></div>
       <div className="review-list">
@@ -470,6 +478,48 @@ function AdminView({ reviews, updateReview }: { reviews: Review[]; updateReview:
         {!pending.length && <div className="empty-state success"><Check size={26} /><strong>Fila zerada!</strong><span>Todas as atividades foram revisadas.</span></div>}
       </div>
     </div>
+  );
+}
+
+function PaymentApprovalQueue() {
+  const [payments, setPayments] = useState<PendingPayment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reviewing, setReviewing] = useState("");
+
+  const load = async () => {
+    const response = await fetch("/api/admin/payments");
+    const data = await response.json() as { payments?: PendingPayment[]; error?: string };
+    setLoading(false);
+    if (!response.ok) return setError(data.error ?? "Não foi possível carregar os pagamentos.");
+    setPayments(data.payments ?? []);
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const decide = async (userId: string, decision: "approved" | "rejected") => {
+    setReviewing(userId);
+    setError("");
+    const response = await fetch("/api/admin/payments", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId, decision }) });
+    const data = await response.json() as { error?: string };
+    setReviewing("");
+    if (!response.ok) return setError(data.error ?? "Não foi possível revisar o pagamento.");
+    setPayments((current) => current.filter((payment) => payment.id !== userId));
+  };
+
+  return (
+    <section className="payment-review-panel">
+      <div className="payment-review-heading"><div><span>PAGAMENTOS PIX</span><h2>Aprovação de competidores</h2></div><span className="payment-review-count"><CircleDollarSign size={15} /> {payments.length} pendente{payments.length === 1 ? "" : "s"}</span></div>
+      {loading ? <div className="payment-review-empty"><Clock3 size={18} /><span>Carregando pagamentos...</span></div> : payments.length ? <div className="payment-review-list">{payments.map((payment) => (
+        <article key={payment.id}>
+          <span className="payment-user-photo">{payment.photoUrl ? <img src={payment.photoUrl} alt="" /> : payment.name.slice(0, 2).toUpperCase()}</span>
+          <div className="payment-user-copy"><strong>{payment.name}</strong><span>{payment.phone} · {payment.age} anos</span><small>Informado em {payment.paymentSubmittedAt ? new Date(payment.paymentSubmittedAt).toLocaleString("pt-BR") : "agora"}</small></div>
+          <div className="payment-amount"><small>VALOR</small><strong>R$ 50,00</strong></div>
+          <div className="payment-review-actions"><button onClick={() => decide(payment.id, "rejected")} disabled={reviewing === payment.id}><XCircle size={16} /> Recusar</button><button onClick={() => decide(payment.id, "approved")} disabled={reviewing === payment.id}>{reviewing === payment.id ? <Clock3 size={16} /> : <Check size={16} />} Aprovar</button></div>
+        </article>
+      ))}</div> : <div className="payment-review-empty success"><CheckCircle2 size={19} /><span>Nenhum pagamento aguardando aprovação.</span></div>}
+      {error && <div className="payment-review-error"><Info size={15} />{error}</div>}
+    </section>
   );
 }
 
