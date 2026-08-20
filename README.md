@@ -1,100 +1,136 @@
-# vinext-starter
+# CogRats
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+![CogRats — Every day counts](./public/register-hero.png)
 
-## Prerequisites
+CogRats is a responsive web and mobile-first fitness challenge application inspired by GymRats and styled around Cognyte's dark purple visual identity. The product rewards consistency across different physical activities instead of favoring exceptionally long workouts on a single day.
 
-- Node.js `>=22.13.0`
+The application is available as a Progressive Web App and is currently deployed at [cograts-movimento.grsegalla.chatgpt.site](https://cograts-movimento.grsegalla.chatgpt.site).
 
-## Quick Start
+## Challenge rules
+
+All valid physical activity completed by a participant on the same day is added together, regardless of the number of submitted workouts or activity types.
+
+| Daily activity time | Points |
+| --- | ---: |
+| 0–29 minutes | 0 |
+| 30–59 minutes | 1 |
+| 60–89 minutes | 2 |
+| 90 minutes or more | 3 |
+
+The daily score is capped at three points. Time beyond 90 minutes remains visible in the participant's personal statistics but does not generate additional points.
+
+The competitor entry fee is R$ 50. The total prize pool is distributed as follows:
+
+- First place: 70%
+- Second place: 20%
+- Third place: 10%
+
+## Participation modes
+
+### Competitor
+
+- Pays the R$ 50 entry fee through Pix.
+- Appears in the public challenge ranking.
+- Competes for the prize pool.
+- Waits for an administrator to verify the payment.
+
+### Curious
+
+- Uses the platform without paying an entry fee.
+- Can submit activities and follow personal progress.
+- Does not appear in the ranking or compete for prizes.
+- Can upgrade to Competitor until the challenge starts on September 1, 2026.
+
+## Main features
+
+- Public landing page with challenge rules, scoring, prizes, and onboarding instructions.
+- Account registration with name, email, password, phone number, age, and optional profile photo.
+- Email and password authentication backed by the application database.
+- Password hashing with PBKDF2-HMAC-SHA256 and unique salts.
+- Server-side sessions stored as hashed tokens and delivered through protected cookies.
+- Temporary account lock after repeated invalid login attempts.
+- Competitor and Curious onboarding flows.
+- Static Pix BR Code for the R$ 50 entry fee.
+- Manual payment approval queue for administrators.
+- Activity submissions with photo evidence and administrative review.
+- Daily scoring capped at three points.
+- Ranking, athlete profiles, and personal profile information.
+- Responsive desktop and mobile layouts.
+- Progressive Web App support.
+
+## Technology stack
+
+- React 19
+- Vinext and Vite
+- TypeScript
+- Cloudflare Workers
+- Cloudflare D1 for accounts, profiles, sessions, and structured application data
+- Cloudflare R2 for profile photos and uploaded evidence
+- Drizzle ORM and SQL migrations
+- Lucide React icons
+- `qrcode.react` for Pix QR Codes
+
+## Local development
+
+### Requirements
+
+- Node.js 22.13 or newer
+- npm
+
+### Setup
 
 ```bash
+git clone https://github.com/gabrielsegalla/cograts.git
+cd cograts
 npm install
 npm run dev
+```
+
+The development server is normally available at `http://localhost:3000`.
+
+### Useful commands
+
+```bash
+# Start the development server
+npm run dev
+
+# Create a production build
 npm run build
+
+# Run the build and automated tests
+npm test
+
+# Run ESLint
+npm run lint
+
+# Generate a new database migration after schema changes
+npm run db:generate
 ```
 
-This starter does not use `wrangler.jsonc`.
+## Project structure
 
-## Included Shape
-
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-Signed-in visitors receive both `oai-authenticated-user-id` and `oai-authenticated-user-email`. Private Sites require every visitor to sign in; public Sites may also have anonymous visitors, for whom neither header is present.
-
-The user ID is stable for the same user on the same Site and different across Sites. Email and name are intended for display or contact purposes.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get("oai-authenticated-user-id");
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```text
+app/                  UI, pages, and API routes
+app/api/auth/         Registration, login, and logout endpoints
+db/                   D1 schema and profile data access
+drizzle/              Versioned SQL migrations
+lib/                  Authentication and Pix helpers
+public/               Brand assets, PWA files, and images
+tests/                Automated source and flow checks
+.openai/hosting.json  Sites bindings for D1 and R2
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+## Data and security notes
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+- Plain-text passwords are never stored.
+- Raw session tokens are never stored in D1.
+- Authentication cookies use `HttpOnly`, `SameSite=Strict`, and `Secure` in production.
+- Profile photos are stored in R2 and served through authenticated routes.
+- Administrative permissions and payment decisions are enforced server-side.
+- Activity and payment approval remain manual administrative workflows.
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+## Deployment
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+The current deployment uses Sites with logical `DB` and `UPLOADS` bindings. Database migrations in `drizzle/` are included with each deployment, and uploaded files are stored separately from structured D1 records.
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
-
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
-
-## Useful Commands
-
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+The repository also keeps the `sites` Git remote used by the hosted version. GitHub is configured independently as `origin`.
