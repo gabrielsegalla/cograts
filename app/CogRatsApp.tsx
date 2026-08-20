@@ -109,7 +109,7 @@ function Avatar({ initials, color, size = "md" }: { initials: string; color: str
 function Logo() {
   return (
     <button className="brand" aria-label="Ir para o início">
-      <span className="brand-mark"><img src="/cograts-logo.png" alt="" /></span>
+      <span className="brand-mark"><img src="/cograts-logo-v2.png" alt="" /></span>
       <span className="brand-name">Cog<span>Rats</span></span>
     </button>
   );

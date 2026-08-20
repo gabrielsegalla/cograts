@@ -1,5 +1,5 @@
-const CACHE = "cograts-v1";
-const CORE = ["/", "/manifest.webmanifest", "/cograts-logo.png", "/icon-192.png", "/icon-512.png"];
+const CACHE = "cograts-v2";
+const CORE = ["/", "/manifest.webmanifest", "/cograts-logo-v2.png", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(CORE)));

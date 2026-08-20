@@ -25,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description: "Competição de atividade física baseada em frequência, consistência e até 3 pontos por dia.",
     applicationName: "CogRats",
     manifest: "/manifest.webmanifest",
-    icons: { icon: "/cograts-logo.png", apple: "/cograts-logo.png", shortcut: "/cograts-logo.png" },
+    icons: { icon: "/cograts-logo-v2.png", apple: "/cograts-logo-v2.png", shortcut: "/cograts-logo-v2.png" },
     openGraph: { title: "CogRats — Todo dia conta", description: "Treine, registre e avance no ranking. Até 3 pontos por dia.", type: "website", locale: "pt_BR", images: [{ url: "/og.png", width: 1200, height: 630, alt: "CogRats — competição de consistência física" }] },
     twitter: { card: "summary_large_image", title: "CogRats — Todo dia conta", description: "Treine, registre e avance no ranking.", images: ["/og.png"] },
   };
